@@ -1,0 +1,76 @@
+:root {
+  --bg-canvas: #f7f6f2;
+  --bg-surface: #ffffff;
+  --bg-subtle: #efede7;
+  --border-subtle: #e6e4dd;
+  --border-input: #d6d3ca;
+  --ink-primary: #111312;
+  --ink-secondary: #5e625c;
+  --ink-muted: #848881;
+  --forest: #2e4237;
+  --forest-hover: #24352c;
+  --forest-soft: #eef3ef;
+  --lime: #eaf578;
+  --lime-hover: #e1ee5e;
+  --status-green: #22c55e;
+  --risk-bg: #fdf2f0;
+  --risk-border: #f0c2ba;
+  --risk-ink: #a23528;
+  --safe-bg: #eef7f1;
+  --safe-border: #b6dec5;
+  --safe-ink: #22663f;
+
+  font-family:
+    "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui,
+    -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink-primary);
+  background: var(--bg-canvas);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+textarea {
+  resize: vertical;
+}
+
+#root {
+  min-height: 100vh;
+}
