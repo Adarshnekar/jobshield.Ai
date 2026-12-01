@@ -1,88 +1,100 @@
+from collections import Counter
+import json
+import math
 from pathlib import Path
+import re
 from typing import Any
 
-import joblib
-import pandas as pd
+from .config import TEXT_COLUMNS
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-MODEL_PATH = PROJECT_ROOT / "models" / "jobshield_model.joblib"
+MODEL_PATH = PROJECT_ROOT / "models" / "jobshield_model.json"
+TOKEN_PATTERN = re.compile(r"(?u)\b\w\w+\b")
 
 
 def load_model_bundle() -> dict[str, Any]:
     if not MODEL_PATH.exists():
         raise FileNotFoundError(
-            "Model artifact not found. "
-            "Run 'python -m src.train' first."
+            "Model artifact not found at "
+            f"{MODEL_PATH}."
         )
 
-    return joblib.load(MODEL_PATH)
+    with MODEL_PATH.open("r", encoding="utf-8") as handle:
+        return json.load(handle)
 
 
 MODEL_BUNDLE = load_model_bundle()
-MODEL = MODEL_BUNDLE["model"]
-THRESHOLD = MODEL_BUNDLE["threshold"]
-MODEL_VERSION = MODEL_BUNDLE["version"]
+THRESHOLD = float(MODEL_BUNDLE["threshold"])
+MODEL_VERSION = str(MODEL_BUNDLE["version"])
+INTERCEPT = float(MODEL_BUNDLE["intercept"])
+TERMS: dict[str, list[float]] = MODEL_BUNDLE["terms"]
+
+
+def _combine_posting_text(posting: dict[str, Any]) -> str:
+    raw = " ".join(
+        str(posting.get(column) or "")
+        for column in TEXT_COLUMNS
+    )
+    return re.sub(r"\s+", " ", raw).strip()
+
+
+def _sigmoid(value: float) -> float:
+    if value >= 0:
+        exp_neg = math.exp(-value)
+        return 1.0 / (1.0 + exp_neg)
+    exp_pos = math.exp(value)
+    return exp_pos / (1.0 + exp_pos)
 
 
 def predict_posting(
     posting: dict[str, Any]
 ) -> dict[str, Any]:
-    posting_frame = pd.DataFrame([posting])
-
-    fraud_score = float(
-        MODEL.predict_proba(posting_frame)[0, 1]
+    combined_text = _combine_posting_text(posting)
+    tokens = TOKEN_PATTERN.findall(combined_text.lower())
+    counts = Counter(
+        token for token in tokens if token in TERMS
     )
 
-    combined_text = MODEL.named_steps[
-        "combine_text"
-    ].transform(posting_frame)
+    weighted_terms: dict[str, float] = {}
+    norm_sq = 0.0
+    for term, tf in counts.items():
+        idf = TERMS[term][0]
+        val = tf * idf
+        weighted_terms[term] = val
+        norm_sq += val * val
 
-    vectorizer = MODEL.named_steps["tfidf"]
-    classifier = MODEL.named_steps["classifier"]
+    norm = math.sqrt(norm_sq) if norm_sq > 0 else 1.0
 
-    posting_vector = vectorizer.transform(
-        combined_text
+    logit = INTERCEPT
+    positive_contributions: list[tuple[str, float]] = []
+
+    for term, val in weighted_terms.items():
+        tfidf_val = val / norm
+        coef = TERMS[term][1]
+        contribution = tfidf_val * coef
+        logit += contribution
+        if contribution > 0:
+            positive_contributions.append(
+                (term, contribution)
+            )
+
+    fraud_score = _sigmoid(logit)
+
+    positive_contributions.sort(
+        key=lambda item: item[1],
+        reverse=True,
     )
-
-    feature_names = (
-        vectorizer.get_feature_names_out()
-    )
-    weights = classifier.coef_[0]
-
-    contributions = (
-        posting_vector
-        .multiply(weights)
-        .toarray()[0]
-    )
-
-    positive_indices = [
-        index
-        for index, contribution
-        in enumerate(contributions)
-        if contribution > 0
-    ]
-
-    top_indices = sorted(
-        positive_indices,
-        key=lambda index: contributions[index],
-        reverse=True
-    )[:5]
 
     top_risk_terms = [
         {
-            "term": str(feature_names[index]),
-            "contribution": round(
-                float(contributions[index]),
-                4
-            ),
+            "term": term,
+            "contribution": round(float(contribution), 4),
         }
-        for index in top_indices
+        for term, contribution in positive_contributions[:5]
     ]
 
-    predicted_class = int(
-        fraud_score >= THRESHOLD
-    )
+    predicted_class = int(fraud_score >= THRESHOLD)
 
     return {
         "fraud_score": round(fraud_score, 4),

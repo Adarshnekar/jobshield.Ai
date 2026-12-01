@@ -10,7 +10,7 @@
   ],
   "functions": {
     "api/index.py": {
-      "includeFiles": "models/jobshield_model.joblib"
+      "includeFiles": "models/jobshield_model.json"
     }
   }
 }
