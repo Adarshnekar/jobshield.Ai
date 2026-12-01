@@ -1,0 +1,9 @@
+.venv/
+frontend/node_modules/
+notebooks/
+data/
+docs/
+tests/
+__pycache__/
+*.pyc
+.pytest_cache/
